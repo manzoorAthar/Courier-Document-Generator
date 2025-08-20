@@ -1,0 +1,834 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Courier Document Generator</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+            color: #374151;
+        }
+        /* Modal transitions */
+        .modal {
+            transition: opacity 0.3s ease-in-out, visibility 0.3s ease-in-out;
+        }
+        .modal.hidden {
+            opacity: 0;
+            visibility: hidden;
+        }
+        .modal.visible {
+            opacity: 1;
+            visibility: visible;
+        }
+        .modal-overlay {
+            background-color: rgba(0, 0, 0, 0.5);
+        }
+        .modal-content {
+            transform: translateY(-20px);
+            transition: transform 0.3s ease-in-out;
+        }
+        .modal.visible .modal-content {
+            transform: translateY(0);
+        }
+        
+        /* Print-specific styles for the generated document */
+        #print-page {
+            width: 210mm; /* A4 width */
+            min-height: 297mm; /* A4 height */
+            margin: 0 auto;
+            background-color: #fff;
+            padding: 20mm;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+            position: relative; /* Needed for absolute positioning of header elements */
+        }
+        .print-table th, .print-table td {
+            border: 1px solid #000;
+            padding: 8px;
+        }
+        .print-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        
+        /* Hide everything not in the print area when printing */
+        @media print {
+            body * {
+                visibility: hidden;
+            }
+            #print-area, #print-area * {
+                visibility: visible;
+            }
+            #print-area {
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 100%;
+                height: 100%;
+                margin: 0;
+                padding: 0;
+            }
+            .print-page {
+                page-break-after: always;
+            }
+        }
+
+        /* Custom scrollbar for better UX */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #e5e7eb;
+        }
+        ::-webkit-scrollbar-thumb {
+            background-color: #9ca3af;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background-color: #6b7280;
+        }
+
+        .no-print {
+            /* Styles to hide elements in print view */
+        }
+    </style>
+</head>
+<body class="p-8">
+
+    <!-- Main Application Container -->
+    <div class="max-w-4xl mx-auto bg-white rounded-xl shadow-lg p-8 space-y-8 no-print">
+        <h1 class="text-3xl font-bold text-center text-blue-800">Courier Document Generator</h1>
+        
+        <!-- Company Information Header (Customizable) -->
+        <div class="company-info-container w-full bg-gray-50 p-6 rounded-lg border border-gray-200 text-center mb-6">
+            <div class="mb-4">
+                <label for="companyName" class="block text-sm font-medium text-gray-700">Company Name:</label>
+                <input type="text" id="companyName" value="Pearl Polymers Ltd." class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 text-center" />
+            </div>
+            <div class="text-gray-600 mb-2">
+                <label for="companyAddress1" class="sr-only">Address Line 1:</label>
+                <input type="text" id="companyAddress1" value="A 97/2 Okhla Industrial Area, Phase 2." class="block w-full border-b border-gray-300 rounded-md shadow-sm p-2 text-center" />
+                <label for="companyAddress2" class="sr-only">Address Line 2:</label>
+                <input type="text" id="companyAddress2" value="New Delhi - 110017, India." class="block w-full border-b border-gray-300 rounded-md shadow-sm p-2 text-center" />
+            </div>
+            <div class="text-sm text-gray-500 mb-2">
+                <label for="companyWebsite" class="sr-only">Website:</label>
+                <input type="text" id="companyWebsite" value="www.pearlpet.com" class="block w-full border-b border-gray-300 rounded-md shadow-sm p-2 text-center" />
+            </div>
+            <div class="text-sm text-gray-500">
+                <label for="companyContact" class="sr-only">Contact Number:</label>
+                <input type="text" id="companyContact" value="011-4738 5300" class="block w-full border-b border-gray-300 rounded-md shadow-sm p-2 text-center" />
+            </div>
+        </div>
+        
+        <!-- Divider Line -->
+        <hr class="w-full border-t-2 border-gray-200 mb-6">
+
+        <!-- Sender & Receiver Details -->
+        <div class="grid md:grid-cols-2 gap-6">
+            
+            <!-- Sender Section -->
+            <div class="bg-gray-50 p-6 rounded-lg border border-gray-200">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-xl font-semibold">Sender Details</h2>
+                    <button id="add-sender-btn" class="flex items-center justify-center p-2 rounded-full text-white bg-blue-600 hover:bg-blue-700 transition">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm5 11h-4v4h-2v-4H7v-2h4V7h2v4h4v2z"/>
+                        </svg>
+                    </button>
+                </div>
+                <div id="sender-details" class="space-y-2 text-gray-600 text-sm">
+                    <p>Name: <span id="sender-name">N/A</span></p>
+                    <p>Phone: <span id="sender-phone">N/A</span></p>
+                    <p>Attributes: <span id="sender-attributes">N/A</span></p>
+                    <p>Address: <span id="sender-address">N/A</span></p>
+                    <p>State: <span id="sender-state">N/A</span></p>
+                    <p>Pincode: <span id="sender-pincode">N/A</span></p>
+                </div>
+            </div>
+
+            <!-- Receivers Section -->
+            <div class="bg-gray-50 p-6 rounded-lg border border-gray-200">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-xl font-semibold">Receivers</h2>
+                    <button id="add-receiver-btn" class="flex items-center justify-center p-2 rounded-full text-white bg-blue-600 hover:bg-blue-700 transition">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm5 11h-4v4h-2v-4H7v-2h4V7h2v4h4v2z"/>
+                        </svg>
+                    </button>
+                </div>
+                <div id="receivers-list" class="space-y-4">
+                    <!-- Receiver cards will be added here dynamically -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Product Items Section -->
+        <div class="bg-gray-50 p-6 rounded-lg border border-gray-200">
+            <h2 class="text-xl font-semibold mb-4">Product Items</h2>
+            <div id="items-container" class="space-y-4">
+                <!-- Items will be added here dynamically -->
+            </div>
+            <button id="add-item-btn" class="mt-4 px-6 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition w-full">Add Item</button>
+        </div>
+
+        <!-- Header Upload and Generation -->
+        <div class="bg-gray-50 p-6 rounded-lg border border-gray-200 space-y-4">
+            <h2 class="text-xl font-semibold">Document Settings</h2>
+            <div class="flex flex-col space-y-4">
+                <div class="flex items-center space-x-2">
+                    <input type="checkbox" id="includeLogoCheckbox" checked class="h-4 w-4 text-blue-600 rounded">
+                    <label for="includeLogoCheckbox" class="text-gray-700">Include brand logo</label>
+                </div>
+                <div>
+                    <label for="logoUrl" class="block text-sm font-medium text-gray-700">Company Logo URL:</label>
+                    <input type="text" id="logoUrl" value="https://pearlpet.com/cdn/shop/files/PearlPet_New_Logo_small_circle_full-transparent_background.png?v=1704700712&width=225" class="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-md shadow-sm" placeholder="Paste image URL here">
+                </div>
+            </div>
+            <div class="flex items-center space-x-2">
+                <input type="checkbox" id="header-checkbox" class="h-4 w-4 text-blue-600 rounded">
+                <label for="header-checkbox" class="text-gray-700">Use custom PDF Header</label>
+            </div>
+            <div class="flex items-center space-x-4">
+                <input type="file" id="header-upload" accept="image/jpeg, image/png, application/pdf" class="block w-full text-sm text-gray-500
+                    file:mr-4 file:py-2 file:px-4
+                    file:rounded-md file:border-0
+                    file:text-sm file:font-semibold
+                    file:bg-blue-50 file:text-blue-700
+                    hover:file:bg-blue-100
+                " disabled>
+            </div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="flex flex-col sm:flex-row justify-center space-y-4 sm:space-y-0 sm:space-x-4 mt-8">
+            <button id="generate-btn" class="px-8 py-3 bg-green-600 text-white font-bold rounded-lg hover:bg-green-700 transition shadow-md">Generate & Preview</button>
+            <button id="print-btn" class="px-8 py-3 bg-indigo-600 text-white font-bold rounded-lg hover:bg-indigo-700 transition shadow-md hidden">Print All</button>
+        </div>
+    </div>
+
+    <!-- Modals (Sender/Receiver & Item) -->
+    <!-- Receiver/Sender Modal -->
+    <div id="person-modal" class="modal fixed inset-0 z-50 flex items-center justify-center hidden">
+        <div class="modal-overlay absolute inset-0 bg-gray-900 opacity-50"></div>
+        <div class="modal-content bg-white p-8 rounded-xl shadow-2xl w-full max-w-lg mx-4 z-50">
+            <h3 id="person-modal-title" class="text-2xl font-bold mb-6 text-center text-blue-800">Add Details</h3>
+            <form id="person-form" class="space-y-4">
+                <div id="person-name-container">
+                    <label for="person-name-input" class="block text-sm font-medium text-gray-700">Name</label>
+                    <!-- Input or dropdown will be dynamically rendered here -->
+                    <input type="text" id="person-name-input" class="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                </div>
+                <div>
+                    <label for="person-phone" class="block text-sm font-medium text-gray-700">Phone Number</label>
+                    <input type="text" id="person-phone" class="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                </div>
+                <div>
+                    <label for="person-attributes" class="block text-sm font-medium text-gray-700">Attributes</label>
+                    <input type="text" id="person-attributes" class="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                </div>
+                <div>
+                    <label for="person-address" class="block text-sm font-medium text-gray-700">Address</label>
+                    <textarea id="person-address" rows="3" class="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500"></textarea>
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label for="person-state" class="block text-sm font-medium text-gray-700">State</label>
+                        <input type="text" id="person-state" class="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                    </div>
+                    <div>
+                        <label for="person-pincode" class="block text-sm font-medium text-gray-700">Pin Code</label>
+                        <input type="text" id="person-pincode" class="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                    </div>
+                </div>
+                <div class="flex justify-end space-x-4 pt-4">
+                    <button type="button" id="person-modal-cancel" class="px-6 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-100">Cancel</button>
+                    <button type="submit" class="px-6 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition">Save</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Item Modal -->
+    <div id="item-modal" class="modal fixed inset-0 z-50 flex items-center justify-center hidden">
+        <div class="modal-overlay absolute inset-0 bg-gray-900 opacity-50"></div>
+        <div class="modal-content bg-white p-8 rounded-xl shadow-2xl w-full max-w-lg mx-4 z-50">
+            <h3 class="text-2xl font-bold mb-6 text-center text-blue-800">Add Item Details</h3>
+            <form id="item-form" class="space-y-4">
+                <div>
+                    <label for="product-name" class="block text-sm font-medium text-gray-700">Product Name</label>
+                    <input type="text" id="product-name" class="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                    <div>
+                        <label for="product-length" class="block text-sm font-medium text-gray-700">Length (cm)</label>
+                        <input type="number" id="product-length" step="0.01" class="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                    </div>
+                    <div>
+                        <label for="product-width" class="block text-sm font-medium text-gray-700">Width (cm)</label>
+                        <input type="number" id="product-width" step="0.01" class="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                    </div>
+                    <div>
+                        <label for="product-height" class="block text-sm font-medium text-gray-700">Height (cm)</label>
+                        <input type="number" id="product-height" step="0.01" class="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                    </div>
+                    <div>
+                        <label for="product-weight" class="block text-sm font-medium text-gray-700">Weight (kg)</label>
+                        <input type="number" id="product-weight" step="0.01" class="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                    </div>
+                </div>
+                <div>
+                    <label for="product-value" class="block text-sm font-medium text-gray-700">Value (₹)</label>
+                    <input type="number" id="product-value" step="0.01" class="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                </div>
+                <div class="flex justify-end space-x-4 pt-4">
+                    <button type="button" id="item-modal-cancel" class="px-6 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-100">Cancel</button>
+                    <button type="submit" class="px-6 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition">Save</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Message Box for user feedback -->
+    <div id="message-box" class="fixed bottom-4 right-4 bg-gray-800 text-white px-6 py-3 rounded-lg shadow-xl opacity-0 transition-opacity duration-300 hidden">
+        <p id="message-text"></p>
+    </div>
+
+    <!-- Hidden Print Area -->
+    <div id="print-area" class="hidden">
+        <!-- Print pages will be dynamically added here -->
+    </div>
+
+    <script>
+        // Global state variables to hold data
+        let sender = {};
+        let receivers = [];
+        let items = [];
+        let headerImage = null;
+        let isSenderModal = false;
+        
+        // Data extracted from the provided CSV file
+        const salesPersons = [
+            { "S.O. NAME": "SUNIL KUMAR", "Phone": "9278504033", "Pincode": "110093", "Address": "C-1 / 55 Gali No.3 Harsh Vihar Near Rizwan Market Jail Road", "State": "Delhi" },
+            { "S.O. NAME": "Atvir Sharma", "Phone": "9810310508", "Pincode": "110041", "Address": "B-15 Tyagi Vihar Nangloi", "State": "Delhi" },
+            { "S.O. NAME": "Sachin Aggarwal", "Phone": "9555141598", "Pincode": "243122", "Address": "275, Bankey Ki Chawanni Shastri Nagar Bareilly", "State": "Uttar Pradesh" },
+            { "S.O. NAME": "Abhishek Singh", "Phone": "9205213151", "Pincode": "226013", "Address": "Sant Kabir Nagar fazullaganj Radha Krishna Mandir Lucknow", "State": "Uttar Pradesh" },
+            { "S.O. NAME": "Neeraj Gaur", "Phone": "9891587828", "Pincode": "201009", "Address": "D-210 Pratap Vihar, Near Golden Public School Ghaziabad", "State": "Uttar Pradesh" },
+            { "S.O. NAME": "Naresh Kaushik", "Phone": "7877461250", "Pincode": "302004", "Address": "Mayur marketing 79-80 gurunanak pura Rajapark, Jaipur", "State": "Rajasthan" },
+            { "S.O. NAME": "Praveen Kumar", "Phone": "9312998467", "Pincode": "201206", "Address": "H.No. 165, Ward No. 4, D K Fridge Gali No. 4, Chander Sakher Marg, New Defence Colony Muradnagar, Ghaziabad (U.P.)", "State": "Uttar Pradesh" },
+            { "S.O. NAME": "Gurmukh Basantani", "Phone": "9323732519", "Pincode": "421002", "Address": "B. K No 309 , Room No. 8 Upper Portion, Behind Girls School, Jhulelal Mandir Road, Ulhasnagar, Dist - Thane, Maharashtra", "State": "Maharashtra" },
+            { "S.O. NAME": "Dinesh Lokhande", "Phone": "9323732519", "Pincode": "440024", "Address": "C/o Dr. N M Lokhande, Plot No. 37 Dattatreya Nagar,Near Mahakalkar Hall, Sakkardhara fire station beside axis bank above Angel Net Café & Ayush Eye Clinic", "State": "Maharashtra" },
+            { "S.O. NAME": "Raghu N", "Phone": "9901791631", "Pincode": "560023", "Address": "No. 2-B, 3rd main road,13th Cross Cholurupalya, Channel Bengaluru,Vishhnuvardhan", "State": "Karnataka" },
+            { "S.O. NAME": "AliyarKM", "Phone": "9020215531", "Pincode": "683575", "Address": "KARAYAPPARAMBIL HOUSE PARAPPURAM P.O, KANJOOR, ERNAKULAM", "State": "Kerala" },
+            { "S.O. NAME": "Somashekhar GH", "Phone": "9673424001", "Pincode": "560061", "Address": "Somshekhar GH S/O Hanumantharayappa No 237 3rd cross Annammadevi Road, Yadalm Nagar subramanya pura Post Uttarahalli Main Road Bangalore", "State": "Karnataka" },
+            { "S.O. NAME": "Rajesh Gujja", "Phone": "9849776865", "Pincode": "500011", "Address": "Rajesh Gujja,G H - No 8 -7-115/B , Near Rainbow School,Nagireddy Colony,Old Bowenpally, Secunderabad", "State": "Telangana" },
+            { "S.O. NAME": "Bijoy Burman", "Phone": "9163075075", "Pincode": "700059", "Address": "Teen konnya Apartment.Block -A. 2nd floor. Flat no-2D, Teghoria, Rajathat main road, Kolkata", "State": "West Bengal" },
+            { "S.O. NAME": "Amit Sen", "Phone": "9874393984", "Pincode": "700027", "Address": "120, Peary Mohan Roy Road, Chetla, Kolkata", "State": "West Bengal" },
+            { "S.O. NAME": "Ashok", "Phone": "9135984998", "Pincode": "843108", "Address": "Ayachi Gram Central Road No.-8, Near Post Office, Paigambar pur Kolhua, Muzaffarpur", "State": "Bihar" },
+            { "S.O. NAME": "Bhawin A Jain", "Phone": "7567231776", "Pincode": "382330", "Address": "Block No-A/505,Shankheshwar Towan Phase 2, Muthiya Gham,Naroda Ahmedabad", "State": "Gujrat" },
+            { "S.O. NAME": "Devendra Kumar", "Phone": "9372862326", "Pincode": "412105", "Address": "Ravikiran society, Flat No 503,wing 4A, Opposite Bharat Petrol Pump, Charholi pune", "State": "Maharashtra" },
+            { "S.O. NAME": "Vinoth Kumar T", "Phone": "8015716198", "Pincode": "625016", "Address": "28/30 Parvathi Illam,Sboa Colony 1st Street,Near Anifa Briyani Shop,Bypass road ,Madurai", "State": "Tamil Nadu" },
+            { "S.O. NAME": "Duppula Ramesh Babu", "Phone": "8099522290", "Pincode": "520010", "Address": "Mr. D Ramesh Babu,32-19-17/4,Gummadi Thota,Moghal Raj Puram ,Vijayawada", "State": "Andhra Pradesh" },
+            { "S.O. NAME": "Katpally Nithin", "Phone": "9515120339", "Pincode": "500055", "Address": "Flat No 504, Laxmi Arcade, Laxmi Ganga Enclave, Pipeline Road Petbasheerabad Hyderabad", "State": "Telangana" },
+            { "S.O. NAME": "Sanjay Chopra", "Phone": "9810075062", "Pincode": "110028", "Address": "D-86, Block-D, Naraina Vihar, New Delhi", "State": "New Delhi" },
+        ];
+
+        // DOM elements
+        const companyNameInput = document.getElementById('companyName');
+        const companyAddress1Input = document.getElementById('companyAddress1');
+        const companyAddress2Input = document.getElementById('companyAddress2');
+        const companyWebsiteInput = document.getElementById('companyWebsite');
+        const companyContactInput = document.getElementById('companyContact');
+        
+        const includeLogoCheckbox = document.getElementById('includeLogoCheckbox');
+        const logoUrlInput = document.getElementById('logoUrl');
+
+        const personModal = document.getElementById('person-modal');
+        const personForm = document.getElementById('person-form');
+        const personModalTitle = document.getElementById('person-modal-title');
+        const personNameContainer = document.getElementById('person-name-container');
+        const addSenderBtn = document.getElementById('add-sender-btn');
+        const addReceiverBtn = document.getElementById('add-receiver-btn');
+        const senderDetailsEl = document.getElementById('sender-details');
+        const receiversListEl = document.getElementById('receivers-list');
+        
+        const itemModal = document.getElementById('item-modal');
+        const itemForm = document.getElementById('item-form');
+        const addItemBtn = document.getElementById('add-item-btn');
+        const itemsContainer = document.getElementById('items-container');
+
+        const headerCheckbox = document.getElementById('header-checkbox');
+        const headerUpload = document.getElementById('header-upload');
+        const generateBtn = document.getElementById('generate-btn');
+        const printBtn = document.getElementById('print-btn');
+        
+        const printArea = document.getElementById('print-area');
+
+        const messageBox = document.getElementById('message-box');
+        const messageText = document.getElementById('message-text');
+        
+        // Function to display a short-lived message to the user
+        function showMessage(message, duration = 3000) {
+            messageText.textContent = message;
+            messageBox.classList.remove('hidden');
+            setTimeout(() => {
+                messageBox.classList.add('opacity-100');
+            }, 10);
+            setTimeout(() => {
+                messageBox.classList.remove('opacity-100');
+                setTimeout(() => {
+                    messageBox.classList.add('hidden');
+                }, 300);
+            }, duration);
+        }
+
+        // Function to show or hide a modal with a transition
+        function toggleModal(modal, isVisible) {
+            if (isVisible) {
+                modal.classList.remove('hidden');
+                setTimeout(() => modal.classList.add('visible'), 10);
+            } else {
+                modal.classList.remove('visible');
+                setTimeout(() => modal.classList.add('hidden'), 300);
+            }
+        }
+
+        // Function to render name input based on modal type (sender vs receiver)
+        function renderNameInput() {
+            // Clear previous input/dropdown
+            personNameContainer.innerHTML = '';
+            
+            // Create label
+            const label = document.createElement('label');
+            label.htmlFor = 'person-name-input';
+            label.className = 'block text-sm font-medium text-gray-700';
+            label.textContent = 'Name';
+            personNameContainer.appendChild(label);
+
+            if (isSenderModal) {
+                // Sender mode: plain input field
+                const newInput = document.createElement('input');
+                newInput.type = 'text';
+                newInput.id = 'person-name-input';
+                newInput.className = 'mt-1 block w-full px-4 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500';
+                personNameContainer.appendChild(newInput);
+                newInput.value = sender.name || '';
+            } else {
+                // Receiver mode: dropdown for employee selection
+                const newDropdown = document.createElement('select');
+                newDropdown.id = 'person-name-input';
+                newDropdown.className = 'mt-1 block w-full px-4 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500';
+                
+                const defaultOption = document.createElement('option');
+                defaultOption.value = "";
+                defaultOption.textContent = "Select or Enter a Receiver Name";
+                newDropdown.appendChild(defaultOption);
+
+                salesPersons.forEach(person => {
+                    const option = document.createElement('option');
+                    option.value = person['S.O. NAME'];
+                    option.textContent = person['S.O. NAME'];
+                    newDropdown.appendChild(option);
+                });
+                personNameContainer.appendChild(newDropdown);
+            }
+        }
+        
+        // --- Person Modal (Sender/Receiver) Logic ---
+        addSenderBtn.addEventListener('click', () => {
+            isSenderModal = true;
+            personModalTitle.textContent = "Add Sender Details";
+            renderNameInput();
+            document.getElementById('person-phone').value = sender.phone || '';
+            document.getElementById('person-attributes').value = sender.attributes || '';
+            document.getElementById('person-address').value = sender.address || '';
+            document.getElementById('person-state').value = sender.state || '';
+            document.getElementById('person-pincode').value = sender.pincode || '';
+            toggleModal(personModal, true);
+        });
+
+        addReceiverBtn.addEventListener('click', () => {
+            isSenderModal = false;
+            personModalTitle.textContent = "Add Receiver Details";
+            renderNameInput();
+            // Clear fields for new receiver
+            personForm.reset();
+            toggleModal(personModal, true);
+        });
+
+        // Event listener for the dropdown to auto-fill details
+        document.addEventListener('change', (e) => {
+            if (e.target.id === 'person-name-input' && !isSenderModal) {
+                const selectedName = e.target.value;
+                const person = salesPersons.find(p => p['S.O. NAME'] === selectedName);
+                if (person) {
+                    document.getElementById('person-phone').value = person.Phone || '';
+                    document.getElementById('person-address').value = person.Address || '';
+                    document.getElementById('person-pincode').value = person.Pincode || '';
+                    document.getElementById('person-state').value = person.State || '';
+                    document.getElementById('person-attributes').value = 'Employee'; // Attributes is not in the source data, so we can hardcode for employees
+                } else {
+                    // Clear fields if no employee is selected
+                    document.getElementById('person-phone').value = '';
+                    document.getElementById('person-address').value = '';
+                    document.getElementById('person-pincode').value = '';
+                    document.getElementById('person-state').value = '';
+                    document.getElementById('person-attributes').value = '';
+                }
+            }
+        });
+
+        personForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const personData = {
+                id: crypto.randomUUID(), // unique ID for each receiver
+                name: document.getElementById('person-name-input').value,
+                phone: document.getElementById('person-phone').value,
+                attributes: document.getElementById('person-attributes').value,
+                address: document.getElementById('person-address').value,
+                state: document.getElementById('person-state').value,
+                pincode: document.getElementById('person-pincode').value
+            };
+            
+            if (isSenderModal) {
+                sender = personData;
+                updatePersonDetails(senderDetailsEl, sender);
+            } else {
+                receivers.push(personData);
+                renderReceivers();
+            }
+            toggleModal(personModal, false);
+            showMessage("Details saved successfully!");
+        });
+
+        document.getElementById('person-modal-cancel').addEventListener('click', () => {
+            toggleModal(personModal, false);
+        });
+        
+        // Updates the sender details displayed in the main UI
+        function updatePersonDetails(element, data) {
+            element.querySelector('span#sender-name, span#receiver-name').textContent = data.name || 'N/A';
+            element.querySelector('span#sender-phone, span#receiver-phone').textContent = data.phone || 'N/A';
+            element.querySelector('span#sender-attributes, span#receiver-attributes').textContent = data.attributes || 'N/A';
+            element.querySelector('span#sender-address, span#receiver-address').textContent = data.address || 'N/A';
+            element.querySelector('span#sender-state, span#receiver-state').textContent = data.state || 'N/A';
+            element.querySelector('span#sender-pincode, span#receiver-pincode').textContent = data.pincode || 'N/A';
+        }
+
+        // Renders all added receivers in the list
+        function renderReceivers() {
+            receiversListEl.innerHTML = '';
+            receivers.forEach((receiver, index) => {
+                const receiverDiv = document.createElement('div');
+                receiverDiv.id = `receiver-${receiver.id}`;
+                receiverDiv.className = 'bg-gray-100 p-4 rounded-md shadow-sm flex justify-between items-center';
+                receiverDiv.innerHTML = `
+                    <div class="flex-grow space-y-1">
+                        <p class="font-bold text-gray-800">${receiver.name || 'Unnamed Receiver'}</p>
+                        <p class="text-xs text-gray-500">${receiver.address || 'N/A'}, ${receiver.pincode || 'N/A'}</p>
+                        <p class="text-xs text-gray-500">Ph: ${receiver.phone || 'N/A'}</p>
+                    </div>
+                    <button class="remove-receiver-btn p-2 rounded-full text-red-600 hover:bg-red-100 transition" data-id="${receiver.id}">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/>
+                        </svg>
+                    </button>
+                `;
+                receiversListEl.appendChild(receiverDiv);
+            });
+        }
+        
+        // Event listener to remove a receiver
+        receiversListEl.addEventListener('click', (e) => {
+            const targetButton = e.target.closest('.remove-receiver-btn');
+            if (targetButton) {
+                const idToRemove = targetButton.dataset.id;
+                receivers = receivers.filter(r => r.id !== idToRemove);
+                renderReceivers();
+                showMessage("Receiver removed.");
+            }
+        });
+
+        // --- Item Modal Logic ---
+        addItemBtn.addEventListener('click', () => {
+            itemForm.reset();
+            toggleModal(itemModal, true);
+        });
+
+        itemForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const itemData = {
+                name: document.getElementById('product-name').value,
+                length: parseFloat(document.getElementById('product-length').value) || 0,
+                width: parseFloat(document.getElementById('product-width').value) || 0,
+                height: parseFloat(document.getElementById('product-height').value) || 0,
+                weight: parseFloat(document.getElementById('product-weight').value) || 0,
+                value: parseFloat(document.getElementById('product-value').value) || 0
+            };
+            items.push(itemData);
+            renderItems();
+            toggleModal(itemModal, false);
+            showMessage("Item added successfully!");
+        });
+        
+        document.getElementById('item-modal-cancel').addEventListener('click', () => {
+            toggleModal(itemModal, false);
+        });
+
+        // Renders the list of added items in the UI
+        function renderItems() {
+            itemsContainer.innerHTML = '';
+            items.forEach((item, index) => {
+                const itemDiv = document.createElement('div');
+                itemDiv.className = 'flex justify-between items-center bg-gray-100 p-4 rounded-md shadow-sm';
+                itemDiv.innerHTML = `
+                    <div class="flex-grow space-y-1">
+                        <p class="font-bold text-gray-800">${item.name || 'Unnamed Product'}</p>
+                        <p class="text-xs text-gray-500">Dimensions: ${item.length}x${item.width}x${item.height} cm</p>
+                        <p class="text-xs text-gray-500">Weight: ${item.weight} kg, Value: ₹${item.value.toFixed(2)}</p>
+                    </div>
+                    <button class="remove-item-btn p-2 rounded-full text-red-600 hover:bg-red-100 transition" data-index="${index}">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/>
+                        </svg>
+                    </button>
+                `;
+                itemsContainer.appendChild(itemDiv);
+            });
+        }
+        
+        itemsContainer.addEventListener('click', (e) => {
+            const targetButton = e.target.closest('.remove-item-btn');
+            if (targetButton) {
+                const index = targetButton.dataset.index;
+                items.splice(index, 1);
+                renderItems();
+                showMessage("Item removed.");
+            }
+        });
+
+        // --- Header Upload and Generation ---
+        headerCheckbox.addEventListener('change', () => {
+            headerUpload.disabled = !headerCheckbox.checked;
+        });
+
+        headerUpload.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    headerImage = e.target.result;
+                    showMessage("Header file uploaded.");
+                };
+                reader.readAsDataURL(file);
+            }
+        });
+
+        // --- Generation and Print Logic ---
+        generateBtn.addEventListener('click', () => {
+            // Validate that required fields are filled
+            if (!sender.name || receivers.length === 0 || items.length === 0) {
+                showMessage("Please fill in sender, at least one receiver, and at least one item.");
+                return;
+            }
+
+            // Clear previous content
+            printArea.innerHTML = '';
+
+            // Get company details from inputs
+            const companyName = companyNameInput.value;
+            const companyAddress = `${companyAddress1Input.value} ${companyAddress2Input.value}`;
+            const companyWebsite = companyWebsiteInput.value;
+            const companyContact = companyContactInput.value;
+            const logoUrl = logoUrlInput.value;
+            const includeLogo = includeLogoCheckbox.checked;
+
+            receivers.forEach(receiver => {
+                const totalValue = items.reduce((sum, item) => sum + item.value, 0);
+
+                const printPage = document.createElement('div');
+                printPage.classList.add('print-page', 'p-8', 'w-full', 'bg-white');
+                
+                // Add company header
+                const companyHeader = document.createElement('div');
+                companyHeader.className = 'text-center mb-6';
+                
+                if (includeLogo && logoUrl) {
+                    const companyLogo = document.createElement('img');
+                    companyLogo.src = logoUrl;
+                    companyLogo.alt = 'Company Logo';
+                    companyLogo.className = 'mx-auto mb-4';
+                    companyLogo.style.width = '225px';
+                    companyLogo.style.height = 'auto';
+                    companyHeader.appendChild(companyLogo);
+                }
+                
+                companyHeader.innerHTML += `
+                    <div class="space-y-1">
+                        <p class="font-bold text-xl">${companyName}</p>
+                        <p class="text-sm text-gray-700">${companyAddress}</p>
+                        <p class="text-sm text-gray-500">${companyWebsite}</p>
+                        <p class="text-sm text-gray-500">${companyContact}</p>
+                    </div>
+                `;
+                printPage.appendChild(companyHeader);
+                
+                // Add divider line below company header
+                const divider = document.createElement('hr');
+                divider.className = 'w-full border-t-2 border-gray-200 mb-6';
+                printPage.appendChild(divider);
+
+                // Generate Header and Sender's Address
+                const contentContainer = document.createElement('div');
+                contentContainer.className = 'relative';
+
+                if (headerCheckbox.checked && headerImage) {
+                    const headerImg = document.createElement('img');
+                    headerImg.src = headerImage;
+                    headerImg.style.width = '100%';
+                    headerImg.style.display = 'block';
+                    contentContainer.appendChild(headerImg);
+
+                    // Position sender address at the top-middle
+                    const senderAddressDiv = document.createElement('div');
+                    senderAddressDiv.className = 'absolute top-10 left-1/2 -translate-x-1/2 text-center text-black';
+                    senderAddressDiv.innerHTML = `
+                        <p class="font-bold">From:</p>
+                        <p>${sender.name}</p>
+                        <p>${sender.address}</p>
+                        <p>${sender.state}, ${sender.pincode}</p>
+                        <p>Ph: ${sender.phone}</p>
+                    `;
+                    contentContainer.appendChild(senderAddressDiv);
+
+                    // Add margin to the top of the content to not overlap with the header
+                    const spacer = document.createElement('div');
+                    spacer.style.height = '150px';
+                    contentContainer.appendChild(spacer);
+                }
+
+                const printContent = document.createElement('div');
+                printContent.className = 'p-8';
+                
+                // 2. To and Receiver Details (Left aligned)
+                const receiverDiv = document.createElement('div');
+                receiverDiv.className = 'text-left my-4';
+                receiverDiv.innerHTML = `
+                    <p>To,</p>
+                    <p>${receiver.name}</p>
+                    <p>${receiver.address}</p>
+                    <p>${receiver.state}, ${receiver.pincode}</p>
+                    <p>Ph: ${receiver.phone}</p>
+                `;
+                printContent.appendChild(receiverDiv);
+                
+                // 3. TO WHOMSOEVER IT MAY CONCERN (Center aligned)
+                const concernText = document.createElement('p');
+                concernText.className = 'text-center my-4 font-bold';
+                concernText.textContent = 'TO WHOMSOEVER IT MAY CONCERN';
+                printContent.appendChild(concernText);
+
+                // 4. Dear [name of the receiver] (Left aligned)
+                const salutation = document.createElement('p');
+                salutation.className = 'text-left';
+                salutation.innerHTML = `Dear ${receiver.name || 'Sir/Madam'},`;
+                printContent.appendChild(salutation);
+                
+                // 5. "we are sending herewith..." (Left aligned)
+                const introText = document.createElement('p');
+                introText.className = 'text-left';
+                introText.innerHTML = `We are sending herewith the following sample(s):`;
+                printContent.appendChild(introText);
+                
+                // 6. Product Table (Center aligned)
+                const tableContainer = document.createElement('div');
+                tableContainer.className = 'flex justify-center my-4';
+                const table = document.createElement('table');
+                table.className = 'print-table';
+                table.innerHTML = `
+                    <thead>
+                        <tr>
+                            <th class="text-center">S.No.</th>
+                            <th class="text-center">Item Description</th>
+                            <th class="text-center">Dimensions</th>
+                            <th class="text-center">Weight</th>
+                        </tr>
+                    </thead>
+                    <tbody id="items-table-body">
+                    </tbody>
+                `;
+                tableContainer.appendChild(table);
+                printContent.appendChild(tableContainer);
+
+                const tableBody = table.querySelector('#items-table-body');
+                items.forEach((item, index) => {
+                    const row = document.createElement('tr');
+                    row.innerHTML = `
+                        <td class="text-center">${index + 1}</td>
+                        <td>${item.name || 'N/A'}</td>
+                        <td class="text-center">${item.length}x${item.width}x${item.height} cm</td>
+                        <td class="text-center">${item.weight} kg</td>
+                    `;
+                    tableBody.appendChild(row);
+                });
+
+                // 7. Value and Thank You text (Left aligned)
+                const valueText = document.createElement('p');
+                valueText.className = 'text-left my-4';
+                valueText.innerHTML = `The approximate value of the sample(s) is/are ₹${totalValue.toFixed(2)} and is not meant for sales.`;
+                printContent.appendChild(valueText);
+                
+                const thankYouText = document.createElement('p');
+                thankYouText.className = 'text-left my-4';
+                thankYouText.innerHTML = `Thank You`;
+                printContent.appendChild(thankYouText);
+
+                // 8. Signature Block (Left aligned)
+                const signatureBlock = document.createElement('div');
+                signatureBlock.className = 'text-left mt-8';
+                signatureBlock.innerHTML = `
+                    <p>Yours faithfully,</p>
+                    <p><strong>${sender.name || 'N/A'}</strong></p>
+                    <p>${sender.attributes || 'Designation'}</p>
+                    <p class="mt-4 font-bold">For ${companyName}</p>
+                    <p class="mt-8">(Authorised Signatory)</p>
+                `;
+                printContent.appendChild(signatureBlock);
+
+                contentContainer.appendChild(printContent);
+                printPage.appendChild(contentContainer);
+                printArea.appendChild(printPage);
+            });
+            
+            // Show the print button and a success message
+            printBtn.classList.remove('hidden');
+            printArea.classList.remove('hidden');
+            showMessage("Documents generated successfully! Ready to print.");
+        });
+
+        printBtn.addEventListener('click', () => {
+            window.print();
+        });
+
+        // Initial setup on page load
+        window.onload = async () => {
+            // Set default sender details
+            sender = {
+                name: 'Manzoor Ahar',
+                phone: '+91-8448261141',
+                address: 'A97/2 Okhla Industrial Area, Phase 2, New Delhi',
+                state: 'New Delhi',
+                pincode: '110020',
+                attributes: 'Manager(NPD)'
+            };
+            updatePersonDetails(senderDetailsEl, sender);
+        };
+    </script>
+
+</body>
+</html>
